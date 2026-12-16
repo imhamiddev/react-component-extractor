@@ -22,7 +22,7 @@
     }
   },
   "scripts": {
-    "build": "esbuild extension.js --bundle --platform=node --external:vscode --outfile=dist/extension.js && node -e \"const fs=require('fs'),d='../node_modules/typescript/lib';fs.readdirSync(d).filter(f=>/^lib.*\\.d\\.ts$/.test(f)).forEach(f=>fs.copyFileSync(d+'/'+f,'dist/'+f))\"",
+    "build": "esbuild extension.js --bundle --platform=node --external:vscode --minify --outfile=dist/extension.js && node -e \"const fs=require('fs'),d='../node_modules/typescript/lib';fs.readdirSync(d).filter(f=>/^lib.*\\.d\\.ts$/.test(f)).forEach(f=>fs.copyFileSync(d+'/'+f,'dist/'+f))\"",
     "package": "npm run build && vsce package --no-dependencies"
   },
   "devDependencies": { "esbuild": "0.25.0", "@vscode/vsce": "3.2.1" }

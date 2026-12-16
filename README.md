@@ -30,6 +30,8 @@ npx github:imhamiddev/react-component-extractor report src
 - Existing files are never overwritten.
 - Sections using `this`, `await`, hooks or reassigning outer variables are skipped.
 
+`report` lists components at least three times the threshold (90 lines by default).
+
 Always review the diff before committing.
 
 ## VS Code extension
