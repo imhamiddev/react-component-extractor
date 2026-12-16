@@ -1,0 +1,29 @@
+{
+  "name": "react-component-extractor-vscode",
+  "displayName": "React Component Extractor",
+  "description": "Select JSX, right-click, Extract Component",
+  "version": "0.1.0",
+  "publisher": "imhamiddev",
+  "license": "ISC",
+  "repository": { "type": "git", "url": "https://github.com/imhamiddev/react-component-extractor.git" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      { "command": "componentExtractor.extract", "title": "Extract Component" },
+      { "command": "componentExtractor.report", "title": "React: Report Large Components" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "componentExtractor.extract", "when": "editorHasSelection && resourceExtname =~ /\\.(jsx|tsx|js)$/", "group": "1_modification" }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "esbuild extension.js --bundle --platform=node --external:vscode --outfile=dist/extension.js && node -e \"const fs=require('fs'),d='../node_modules/typescript/lib';fs.readdirSync(d).filter(f=>/^lib.*\\.d\\.ts$/.test(f)).forEach(f=>fs.copyFileSync(d+'/'+f,'dist/'+f))\"",
+    "package": "npm run build && vsce package --no-dependencies"
+  },
+  "devDependencies": { "esbuild": "0.25.0", "@vscode/vsce": "3.2.1" }
+}
