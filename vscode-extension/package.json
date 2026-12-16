@@ -2,7 +2,7 @@
   "name": "react-component-extractor-vscode",
   "displayName": "React Component Extractor",
   "description": "Select JSX, right-click, Extract Component",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "imhamiddev",
   "license": "ISC",
   "repository": {
@@ -26,6 +26,14 @@
       {
         "command": "componentExtractor.report",
         "title": "React: Report Large Components"
+      },
+      {
+        "command": "componentExtractor.hook",
+        "title": "React: Extract Custom Hook"
+      },
+      {
+        "command": "componentExtractor.dedupe",
+        "title": "React: Merge Duplicate JSX"
       }
     ],
     "menus": {
@@ -34,8 +42,28 @@
           "command": "componentExtractor.extract",
           "when": "editorHasSelection && resourceExtname =~ /\\.(jsx|tsx|js)$/",
           "group": "1_modification"
+        },
+        {
+          "command": "componentExtractor.hook",
+          "when": "resourceExtname =~ /\\.(jsx|tsx)$/",
+          "group": "1_modification"
+        },
+        {
+          "command": "componentExtractor.dedupe",
+          "when": "resourceExtname =~ /\\.(jsx|tsx)$/",
+          "group": "1_modification"
         }
       ]
+    },
+    "configuration": {
+      "title": "React Component Extractor",
+      "properties": {
+        "componentExtractor.moveState": {
+          "type": "boolean",
+          "default": false,
+          "description": "Move private useState into the new component when safe."
+        }
+      }
     }
   },
   "scripts": {
