@@ -143,3 +143,61 @@ test("validates arguments", () => {
   assert.throws(() => parseArgs(["--threshold", "0"]), /positive integer/);
   assert.throws(() => parseArgs(["--nope"]), /Unknown argument/);
 });
+
+test("skips destructuring assignments to outer variables", t => {
+  const code = `export default function A() {
+  let x = 0;
+  return (
+    <div>
+      <p>
+        {([x] = [1]) && null}
+        a
+        b
+      </p>
+    </div>
+  );
+}
+`;
+  const dir = sandbox(t, { "A.jsx": code });
+  assert.match(plan({ input: path.join(dir, "A.jsx"), threshold: 5 }).skipped[0].reason, /reassigns/);
+});
+
+test("comments follow moved constants, recursion keeps the component in place", t => {
+  const code = `// menu items
+const ITEMS = [1];
+function Tree() {
+  return (
+    <div>
+      <ul>
+        {ITEMS}
+        {false && <Tree />}
+        <li>b</li>
+      </ul>
+    </div>
+  );
+}
+export default Tree;
+`;
+  const dir = sandbox(t, { "Tree.jsx": code });
+  const before = render(dir, "Tree");
+  write(plan({ input: path.join(dir, "Tree.jsx"), threshold: 5 }));
+  assert.equal(render(dir, "Tree"), before);
+  assert.match(fs.readFileSync(path.join(dir, "components", "Tree.shared.js"), "utf8"), /\/\/ menu items\nexport const ITEMS/);
+});
+
+test("a failed write leaves nothing behind", t => {
+  const dir = sandbox(t, { "App.tsx": APP, "Badge.tsx": BADGE });
+  const result = plan({ input: path.join(dir, "App.tsx"), threshold: 5 });
+  const [first, second] = result.files;
+  fs.mkdirSync(path.dirname(second.path), { recursive: true });
+  fs.writeFileSync(second.path, "keep");
+  assert.throws(() => write(result), /Refusing to overwrite/);
+  assert.equal(fs.existsSync(first.path), false);
+  assert.equal(fs.readFileSync(path.join(dir, "App.tsx"), "utf8"), APP);
+});
+
+test("report ignores symlink loops", t => {
+  const dir = sandbox(t, { "App.tsx": APP });
+  fs.symlinkSync(dir, path.join(dir, "loop"));
+  assert.equal(report(dir, 5).length, 1);
+});
