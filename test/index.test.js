@@ -1,221 +1,145 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
+const ts = require("typescript");
+const { plan, write, report } = require("../lib/core");
+const { parseArgs } = require("../bin/cli");
 
-const { extractComponents, parseArgs } = require("../index");
+// Inside the repo so that react and its types resolve.
+function sandbox(t, files) {
+  const dir = fs.mkdtempSync(path.join(__dirname, ".tmp-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), content);
+  return dir;
+}
 
-test("parseArgs accepts custom input, output, and threshold paths", () => {
-  const options = parseArgs([
-    "--input",
-    "src/App.jsx",
-    "--output",
-    "src/components",
-    "--output-source",
-    "build/App.jsx",
-    "--threshold",
-    "12"
-  ]);
+/** Compile to CommonJS and render to HTML, to prove behaviour did not change. */
+function render(dir, entry) {
+  const out = fs.mkdtempSync(path.join(__dirname, ".tmp-out-"));
+  try {
+    (function compile(from, to) {
+      fs.mkdirSync(to, { recursive: true });
+      for (const name of fs.readdirSync(from)) {
+        const file = path.join(from, name);
+        if (fs.statSync(file).isDirectory()) compile(file, path.join(to, name));
+        else {
+          const js = ts.transpileModule(fs.readFileSync(file, "utf8"), { fileName: file, compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
+          fs.writeFileSync(path.join(to, name.replace(/\.\w+$/, ".js")), js);
+        }
+      }
+    })(dir, out);
+    const App = require(path.join(out, entry)).default;
+    return require("react-dom/server").renderToStaticMarkup(require("react").createElement(App));
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+}
 
-  assert.equal(options.input, path.resolve("src/App.jsx"));
-  assert.equal(options.output, path.resolve("src/components"));
-  assert.equal(options.outputSource, path.resolve("build/App.jsx"));
-  assert.equal(options.minLines, 12);
-});
+const APP = `'use client';
+import React, { useState } from "react";
+import Badge from "./Badge";
 
-test("extractComponents writes generated components to a custom directory", t => {
-  const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "extractor-"));
-  t.after(() => fs.rmSync(tempDirectory, { recursive: true, force: true }));
-  const inputFile = path.join(tempDirectory, "src", "App.jsx");
-  const outputDirectory = path.join(tempDirectory, "src", "components");
-  fs.mkdirSync(path.dirname(inputFile), { recursive: true });
-
-  fs.writeFileSync(
-    inputFile,
-    `import React from 'react';
+export const TITLE = "Orders";
+const format = (n: number) => \`#\${n}\`;
+type Order = { id: number; name: string };
 
 export default function App() {
+  const [active, setActive] = useState("all");
+  const orders: Order[] = [{ id: 1, name: "A" }, { id: 2, name: "B" }];
   return (
     <div>
-      <h1>One</h1>
-      <p>Two</p>
-      <p>Three</p>
-      <p>Four</p>
-      <p>Five</p>
-      <p>Six</p>
-      <p>Seven</p>
-      <p>Eight</p>
-    </div>
-  );
-}
-`
-  );
-
-  const created = extractComponents({
-    input: inputFile,
-    output: outputDirectory,
-    outputSource: inputFile,
-    minLines: 8
-  });
-
-  assert.deepEqual(created, ["Div"]);
-  assert.equal(
-    fs.existsSync(path.join(outputDirectory, "Div.jsx")),
-    true
-  );
-
-  const updatedSource = fs.readFileSync(inputFile, "utf8");
-  assert.match(updatedSource, /import Div from '\.\/components\/Div'/);
-  assert.match(updatedSource, /<Div\s*\/>/);
-});
-
-test("extractComponents splits named sections and wires dependencies", t => {
-  const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "extractor-"));
-  t.after(() => fs.rmSync(tempDirectory, { recursive: true, force: true }));
-  const inputFile = path.join(tempDirectory, "src", "App.jsx");
-  const outputDirectory = path.join(tempDirectory, "src", "components");
-  fs.mkdirSync(path.dirname(inputFile), { recursive: true });
-
-  fs.writeFileSync(
-    inputFile,
-    `import React from 'react';
-
-const MENU_ITEMS = ['Home', 'Orders'];
-const formatNumber = value => String(value);
-
-export default function App() {
-  const [activeTab, setActiveTab] = React.useState('Home');
-  return (
-    <div className="app-root">
-      <aside className="app-sidebar">
-        <h2>Menu</h2>
-        {MENU_ITEMS.map(item => (
-          <button key={item} onClick={() => setActiveTab(item)}>
-            {item}
-          </button>
+      {/* Toolbar */}
+      <div className="flex gap-2">
+        <h1>{TITLE}</h1>
+        <Badge />
+        <button onClick={() => setActive("new")}>{active}</button>
+      </div>
+      <ul>
+        {orders.map(order => (
+          <li key={order.id}>
+            <b>{format(order.id)}</b>
+            <span>{order.name}</span>
+            <i>{active}</i>
+          </li>
         ))}
-        <p>Current section: {activeTab}</p>
-        <p>Choose a section from the menu.</p>
-      </aside>
-      <section className="app-stats">
-        <h2>Summary</h2>
-        <p>{formatNumber(42)}</p>
-        <p>First metric</p>
-        <p>Second metric</p>
-        <p>Third metric</p>
-        <p>Fourth metric</p>
-        <p>Fifth metric</p>
-        <p>Sixth metric</p>
-      </section>
+      </ul>
     </div>
   );
 }
-`
-  );
+`;
+const BADGE = `export default function Badge() { return <em>new</em>; }\n`;
 
-  const created = extractComponents({
-    input: inputFile,
-    output: outputDirectory,
-    outputSource: inputFile,
-    minLines: 8
-  });
-
-  assert.deepEqual(created, ["Sidebar", "Stats"]);
-
-  const sidebar = fs.readFileSync(
-    path.join(outputDirectory, "Sidebar.jsx"),
-    "utf8"
-  );
-  assert.match(sidebar, /function Sidebar\(\{ activeTab, setActiveTab \}\)/);
-  assert.match(sidebar, /import \{ MENU_ITEMS \} from '\.\/constants'/);
-
-  const stats = fs.readFileSync(
-    path.join(outputDirectory, "Stats.jsx"),
-    "utf8"
-  );
-  assert.match(stats, /import \{ formatNumber \} from '\.\/utils'/);
-  assert.match(
-    fs.readFileSync(path.join(outputDirectory, "constants.js"), "utf8"),
-    /export const MENU_ITEMS/
-  );
-  assert.match(
-    fs.readFileSync(path.join(outputDirectory, "utils.js"), "utf8"),
-    /export const formatNumber/
-  );
-
-  const updatedSource = fs.readFileSync(inputFile, "utf8");
-  assert.match(updatedSource, /<Sidebar activeTab=\{activeTab\} setActiveTab=\{setActiveTab\} \/>/);
-  assert.match(updatedSource, /<Stats \/>/);
+test("preview writes nothing", t => {
+  const dir = sandbox(t, { "App.tsx": APP, "Badge.tsx": BADGE });
+  const result = plan({ input: path.join(dir, "App.tsx"), threshold: 5 });
+  assert.equal(result.components.length, 2);
+  assert.equal(fs.existsSync(path.join(dir, "components")), false);
+  assert.equal(fs.readFileSync(path.join(dir, "App.tsx"), "utf8"), APP);
 });
 
-test("extractComponents handles nested sections without overlapping replacements", t => {
-  const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "extractor-"));
-  t.after(() => fs.rmSync(tempDirectory, { recursive: true, force: true }));
-  const inputFile = path.join(tempDirectory, "src", "App.jsx");
-  const outputDirectory = path.join(tempDirectory, "src", "components");
-  fs.mkdirSync(path.dirname(inputFile), { recursive: true });
+test("TSX: imports, types, keys, directives and rendered output survive", t => {
+  const dir = sandbox(t, { "App.tsx": APP, "Badge.tsx": BADGE });
+  const before = render(dir, "App");
+  write(plan({ input: path.join(dir, "App.tsx"), threshold: 5 }));
+  assert.equal(render(dir, "App"), before);
 
-  fs.writeFileSync(
-    inputFile,
-    `import React from 'react';
+  const toolbar = fs.readFileSync(path.join(dir, "components", "Toolbar.tsx"), "utf8");
+  assert.match(toolbar, /^'use client';/);
+  assert.match(toolbar, /import Badge from "\.\.\/Badge";/);
+  assert.match(toolbar, /active: string;/);
+  assert.doesNotMatch(toolbar, /Badge: /);
 
-export default function App() {
-  const total = 42;
+  const source = fs.readFileSync(path.join(dir, "App.tsx"), "utf8");
+  assert.match(source, /^'use client';/);
+  assert.match(source, /key=\{order\.id\}/);
+  assert.match(source, /export \{ TITLE \} from/);
+});
+
+test("never overwrites an existing component file", t => {
+  const dir = sandbox(t, { "App.tsx": APP, "Badge.tsx": BADGE });
+  fs.mkdirSync(path.join(dir, "components"));
+  fs.writeFileSync(path.join(dir, "components", "Toolbar.tsx"), "keep");
+  write(plan({ input: path.join(dir, "App.tsx"), threshold: 5 }));
+  assert.equal(fs.readFileSync(path.join(dir, "components", "Toolbar.tsx"), "utf8"), "keep");
+  assert.ok(fs.existsSync(path.join(dir, "components", "Toolbar2.tsx")));
+});
+
+test("skips sections that would change behaviour", t => {
+  const code = `export default function App() {
+  let n = 0;
   return (
-    <div className="app-root">
-      <section className="app-panel">
-        <h2>Panel</h2>
-        <div className="app-detail">
-          <p>{total}</p>
-          <p>Detail one</p>
-          <p>Detail two</p>
-          <p>Detail three</p>
-          <p>Detail four</p>
-          <p>Detail five</p>
-          <p>Detail six</p>
-          <p>Detail seven</p>
-        </div>
-        <p>Panel footer</p>
-      </section>
+    <div>
+      <p>
+        {n++}
+        a
+        b
+      </p>
     </div>
   );
 }
-`
-  );
-
-  const created = extractComponents({
-    input: inputFile,
-    output: outputDirectory,
-    outputSource: inputFile,
-    minLines: 8
-  });
-
-  assert.deepEqual(created, ["Detail"]);
-  assert.equal(fs.existsSync(path.join(outputDirectory, "Panel.jsx")), false);
-  assert.match(
-    fs.readFileSync(path.join(outputDirectory, "Detail.jsx"), "utf8"),
-    /function Detail\(\{ total \}\)/
-  );
-
-  const updatedSource = fs.readFileSync(inputFile, "utf8");
-  assert.match(updatedSource, /<section className="app-panel">/);
-  assert.match(updatedSource, /<Detail total=\{total\} \/>/);
+`;
+  const dir = sandbox(t, { "App.jsx": code });
+  const result = plan({ input: path.join(dir, "App.jsx"), threshold: 5 });
+  assert.equal(result.files.length, 0);
+  assert.match(result.skipped[0].reason, /reassigns/);
 });
 
-test("extractComponents and parseArgs report invalid inputs", t => {
-  const tempDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "extractor-"));
-  t.after(() => fs.rmSync(tempDirectory, { recursive: true, force: true }));
+test("extracts a selected range with a chosen name", t => {
+  const dir = sandbox(t, { "App.tsx": APP, "Badge.tsx": BADGE });
+  const start = APP.indexOf("<h1>");
+  const result = plan({ input: path.join(dir, "App.tsx"), range: { start, end: start + 4 }, name: "Heading" });
+  assert.equal(result.components[0].name, "Heading");
+});
 
+test("report lists large components", t => {
+  const dir = sandbox(t, { "App.tsx": APP });
+  const [item] = report(dir, 5);
+  assert.equal(item.name, "App");
+  assert.equal(item.suggestions.length, 2);
+});
+
+test("validates arguments", () => {
   assert.throws(() => parseArgs(["--threshold", "0"]), /positive integer/);
-  assert.throws(() => parseArgs(["--unknown"]), /Unknown argument/);
-  assert.throws(
-    () => extractComponents({
-      input: path.join(tempDirectory, "Missing.jsx"),
-      output: path.join(tempDirectory, "components"),
-      outputSource: path.join(tempDirectory, "Output.jsx"),
-      minLines: 50
-    }),
-    /Input file not found/
-  );
+  assert.throws(() => parseArgs(["--nope"]), /Unknown argument/);
 });
