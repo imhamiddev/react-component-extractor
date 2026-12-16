@@ -4,7 +4,7 @@
   "description": "Safely split oversized React components (JSX/TSX) into smaller ones",
   "main": "lib/core.js",
   "scripts": {
-    "test": "node --test test/index.test.js"
+    "test": "node --test test/index.test.js test/extras.test.js"
   },
   "keywords": [
     "react",
