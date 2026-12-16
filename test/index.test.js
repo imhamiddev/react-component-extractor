@@ -6,7 +6,7 @@ const ts = require("typescript");
 const { plan, write, report } = require("../lib/core");
 const { parseArgs } = require("../bin/cli");
 
-// Inside the repo so that react and its types resolve.
+// inside repo so react resolves
 function sandbox(t, files) {
   const dir = fs.mkdtempSync(path.join(__dirname, ".tmp-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -14,7 +14,7 @@ function sandbox(t, files) {
   return dir;
 }
 
-/** Compile to CommonJS and render to HTML, to prove behaviour did not change. */
+// render to html to compare
 function render(dir, entry) {
   const out = fs.mkdtempSync(path.join(__dirname, ".tmp-out-"));
   try {
