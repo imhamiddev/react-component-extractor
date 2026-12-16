@@ -34,6 +34,38 @@ npx github:imhamiddev/react-component-extractor report src
 
 `report` lists components at least three times the threshold (90 lines by default).
 
+## More commands
+
+```bash
+# move hook logic into hooks/useSomething
+npx github:imhamiddev/react-component-extractor hook src/App.tsx
+
+# turn repeated JSX into one component
+npx github:imhamiddev/react-component-extractor dedupe src/App.tsx
+
+# also move private useState into the new component
+npx github:imhamiddev/react-component-extractor extract src/App.tsx --move-state
+```
+
+`-n` names the hook or component, `-c` picks the component for `hook`. Add `--write` to apply.
+
+## Config
+
+`.extractorrc.json` (command line options win):
+
+```json
+{ "output": "src/components", "threshold": 40, "reportLines": 150, "suffix": "View" }
+```
+
+## GitHub Action
+
+```yaml
+- uses: actions/checkout@v4
+- uses: imhamiddev/react-component-extractor@main
+  with:
+    path: src
+```
+
 Always review the diff before committing.
 
 ## VS Code extension
@@ -41,10 +73,10 @@ Always review the diff before committing.
 ```bash
 npm install
 cd vscode-extension && npm install && npm run package
-code --install-extension react-component-extractor-vscode-0.1.0.vsix
+code --install-extension react-component-extractor-vscode-0.2.0.vsix
 ```
 
-Select JSX, right-click, **Extract Component**.
+Select JSX, then right-click or use the lightbulb: **Extract Component**. Hook and duplicate commands are in the same menu. You see a diff before anything changes.
 
 ## Development
 
